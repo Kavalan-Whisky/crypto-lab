@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>密碼學實驗室 · Caesar / RSA / 雜湊 / DH</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#10141c;color:#e9edf5;line-height:1.55}
+header{padding:20px 16px 6px;max-width:980px;margin:auto}h1{margin:0;font-size:1.6rem}.sub{color:#9aa8c2}
+main{max-width:980px;margin:auto;padding:12px 16px 32px}
+.warn{background:#3a1414;border:2px solid #e05252;border-radius:14px;padding:14px 16px;margin:14px 0;font-weight:600}
+.card{background:#181f2c;border:1px solid #2c3850;border-radius:14px;padding:16px;margin:14px 0}
+button,input,textarea,select{font:inherit}
+button{background:#243250;color:#e9edf5;border:1px solid #3d5484;border-radius:999px;padding:8px 14px;cursor:pointer}
+button.on{background:#ffb020;color:#1c1400;border-color:#ffb020;font-weight:700}
+textarea,input[type=text],input[type=number]{width:100%;background:#0d1220;color:#e9edf5;border:1px solid #2c3850;border-radius:10px;padding:10px}
+canvas{width:100%;height:auto;display:block;background:#0d1220;border:1px solid #2c3850;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 18px;margin-top:10px}
+label{font-size:.9rem;color:#c0cadc;display:block}label b{color:#ffb020}
+input[type=range]{width:100%;accent-color:#ffb020}
+.out{background:#0d1220;border-radius:10px;padding:12px;word-break:break-all;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:.95rem}
+.stat{background:#0d1220;border-radius:10px;padding:10px 12px}.stat b{color:#6fe3a5}
+.note{color:#9aa8c2}footer{max-width:980px;margin:auto;padding:0 16px 36px;color:#8494b0;font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+</style>
+</head>
+<body>
+<header><h1>🔐 密碼學實驗室</h1><p class="sub">古典密碼與頻率分析、RSA 小數字演示、雜湊雪崩效應、Diffie–Hellman 金鑰交換。</p></header>
+<main>
+<div class="warn">⚠️ 教育用途專用：本頁所有演算法皆為教學簡化版（小質數 RSA、自製簡易雜湊、古典密碼），<u>絕對不可</u>用於保護真實資料、密碼或通訊。真實系統請使用經過審計的標準函式庫（如 Web Crypto API、libsodium）與足夠長的金鑰。</div>
+
+<section class="card"><h2>🏛️ Caesar 與 Vigenère 密碼</h2>
+<p class="note">Caesar 密碼把每個字母位移固定格數（凱撒大帝用的就是位移 3）；Vigenère 用一組關鍵字輪流位移，曾被稱為「不可破譯的密碼」。兩者都只處理英文字母 A–Z，其他字元原樣保留。</p>
+<label>明文／密文<textarea id="cipherText" rows="3">THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG AND THEN RUNS INTO THE FOREST WHERE THE RIVER FLOWS UNDER THE OLD STONE BRIDGE</textarea></label>
+<div class="grid">
+<label>Caesar 位移 <b id="shiftVal">3</b><input type="range" id="shift" min="0" max="25" step="1" value="3"></label>
+<label>Vigenère 關鍵字<input type="text" id="vigKey" value="LEMON"></label>
+</div>
+<div class="row">
+<button id="caesarEnc">Caesar 加密</button><button id="caesarDec">Caesar 解密</button>
+<button id="vigEnc">Vigenère 加密</button><button id="vigDec">Vigenère 解密</button>
+<button id="crack">🕵️ 自動破解 Caesar（頻率分析）</button>
+</div>
+<div class="out" id="cipherOut">（結果會顯示在這裡）</div>
+<p id="crackInfo" class="note"></p>
+<h3>📊 字母頻率分析</h3>
+<p class="note">英文中 E 最常見（約 12.7%）、Z 最罕見。Caesar 密文只是把頻率圖整體平移，所以比對頻率就能破解——這就是頻率分析。橘色＝輸入文字，藍色＝標準英文頻率。</p>
+<canvas id="freqCv" width="880" height="340"></canvas>
+</section>
+
+<section class="card"><h2>🔑 RSA 小數字演示</h2>
+<p class="note">選兩個質數 p、q，令 n=pq、φ=(p−1)(q−1)，選與 φ 互質的 e，算出 d 使 ed≡1 (mod φ)。公鑰 (e,n) 加密：c=m^e mod n；私鑰 (d,n) 解密：m=c^d mod n。安全性來自「分解大數 n 很難」——這裡的 n 小到可以心算分解，純屬演示。</p>
+<div class="grid">
+<label>質數 p<input type="number" id="rsaP" value="61" min="2"></label>
+<label>質數 q<input type="number" id="rsaQ" value="53" min="2"></label>
+<label>公開指數 e（留空自動選）<input type="number" id="rsaE" value="17" min="2"></label>
+</div>
+<div class="row"><button id="rsaGen">產生金鑰</button></div>
+<div class="grid" id="rsaKeys"></div>
+<label style="margin-top:10px">要加密的訊息（英文／數字，每字元編碼須小於 n）<input type="text" id="rsaMsg" value="HELLO"></label>
+<div class="row"><button id="rsaEnc">加密</button><button id="rsaDec">解密（用下方密文數字）</button></div>
+<div class="out" id="rsaOut">（先產生金鑰，再加密）</div>
+</section>
+
+<section class="card"><h2>🌨️ 雜湊雪崩效應</h2>
+<p class="note">好的雜湊函數：輸入改一個字元，輸出約一半的位元翻轉（雪崩效應），且無法反推原文。下方用教學簡易雜湊（MurmurHash 風格混合，256 位元輸出，<b>非</b>密碼學安全）；若瀏覽器支援 Web Crypto，也會同時顯示真正的 SHA-256。</p>
+<div class="grid">
+<label>輸入 A<input type="text" id="hashA" value="Hello, world!"></label>
+<label>輸入 B（改一個字試試）<input type="text" id="hashB" value="Hello, world?"></label>
+</div>
+<div class="row"><button id="hashRun">計算雜湊並比較</button></div>
+<div class="out" id="hashOut"></div>
+<div class="grid" id="hashStats"></div>
+</section>
+
+<section class="card"><h2>🤝 Diffie–Hellman 金鑰交換</h2>
+<p class="note">Alice 與 Bob 在公開頻道上約定質數 p 與生成元 g，各自選秘密 a、b，交換 A=g^a mod p、B=g^b mod p，最後都算出共同秘密 g^(ab) mod p。竊聽者只看到 p、g、A、B，要反推 a 是離散對數問題（大數字時極難；這裡數字小，純演示）。</p>
+<div class="grid">
+<label>質數 p<input type="number" id="dhP" value="23" min="3"></label>
+<label>生成元 g<input type="number" id="dhG" value="5" min="2"></label>
+<label>Alice 秘密 a<input type="number" id="dhA" value="6" min="1"></label>
+<label>Bob 秘密 b<input type="number" id="dhB" value="15" min="1"></label>
+</div>
+<div class="row"><button id="dhRun">執行交換</button></div>
+<div class="out" id="dhOut"></div>
+</section>
+</main>
+<footer>免責聲明：本頁僅供密碼學教育與歷史認識，內含刻意簡化、不安全的實作（小質數 RSA、簡易雜湊、古典密碼），不得用於任何真實安全場景。所有計算皆在本機瀏覽器完成，不傳送任何輸入內容。</footer>
+<script>
+"use strict";
+const ENG_FREQ=[8.17,1.49,2.78,4.25,12.70,2.23,2.02,6.09,6.97,0.15,0.77,4.03,2.41,6.75,7.51,1.93,0.10,5.99,6.33,9.06,2.76,0.98,2.36,0.15,1.97,0.07];
+function shiftChar(ch,s){const c=ch.charCodeAt(0);
+ if(c>=65&&c<=90)return String.fromCharCode((c-65+s)%26+65);
+ if(c>=97&&c<=122)return String.fromCharCode((c-97+s)%26+97);
+ return ch;}
+function caesar(text,shift,decrypt){let s=((shift%26)+26)%26;if(decrypt)s=(26-s)%26;
+ return [...String(text)].map(ch=>shiftChar(ch,s)).join("");}
+function vigenere(text,key,decrypt){
+ const k=[...String(key).toUpperCase()].filter(ch=>ch>="A"&&ch<="Z").map(ch=>ch.charCodeAt(0)-65);
+ if(!k.length)return String(text);
+ let i=0;return [...String(text)].map(ch=>{
+   if(!/[A-Za-z]/.test(ch))return ch;
+   const s=decrypt?(26-k[i%k.length])%26:k[i%k.length];i++;
+   return shiftChar(ch,s);}).join("");
+}
+function freqAnalysis(text){
+ const counts=new Array(26).fill(0);let total=0;
+ for(const ch of String(text).toUpperCase()){const c=ch.charCodeAt(0);
+   if(c>=65&&c<=90){counts[c-65]++;total++;}}
+ return{counts,total,percent:counts.map(v=>total?v/total*100:0)};
+}
+function chiSquared(text){ // lower = closer to English
+ const f=freqAnalysis(text);if(!f.total)return Infinity;let chi=0;
+ for(let i=0;i<26;i++){const exp=ENG_FREQ[i]/100*f.total;
+   chi+=(f.counts[i]-exp)*(f.counts[i]-exp)/exp;}
+ return chi;
+}
+function crackCaesar(cipher){
+ let best={shift:0,score:Infinity,plain:String(cipher)};
+ const scores=[];
+ for(let s=0;s<26;s++){const plain=caesar(cipher,s,true),score=chiSquared(plain);
+   scores.push({shift:s,score});
+   if(score<best.score)best={shift:s,score,plain};}
+ return{...best,scores};
+}
+// --- number theory ---
+function isPrime(n){if(!Number.isInteger(n)||n<2)return false;
+ if(n<4)return true;if(n%2===0||n%3===0)return false;
+ for(let i=5;i*i<=n;i+=6)if(n%i===0||n%(i+2)===0)return false;return true;}
+function gcd(a,b){a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a;}
+function modPow(base,exp,mod){if(mod===1)return 0;let r=1n,b=BigInt(base)%BigInt(mod),e=BigInt(exp),m=BigInt(mod);
+ while(e>0n){if(e&1n)r=r*b%m;b=b*b%m;e>>=1n;}return Number(r);}
+function modInv(a,mod){let[t,nt]=[0,1],[r,nr]=[mod,a%mod];
+ while(nr){const q=Math.floor(r/nr);[t,nt]=[nt,t-q*nt];[r,nr]=[nr,r-q*nr];}
+ if(r!==1)return null;return ((t%mod)+mod)%mod;}
+function rsaKeys(p,q,e){
+ if(!isPrime(p))throw new Error("p 不是質數");
+ if(!isPrime(q))throw new Error("q 不是質數");
+ if(p===q)throw new Error("p 與 q 必須不同");
+ const n=p*q,phi=(p-1)*(q-1);
+ if(e==null){e=3;while(e<phi&&gcd(e,phi)!==1)e+=2;}
+ if(gcd(e,phi)!==1)throw new Error("e 必須與 φ(n) 互質");
+ const d=modInv(e,phi);
+ return{p,q,n,phi,e,d,publicKey:{e,n},privateKey:{d,n}};
+}
+function rsaEncryptNum(m,keys){if(m<0||m>=keys.n)throw new Error("訊息數字必須小於 n="+keys.n);
+ return modPow(m,keys.e,keys.n);}
+function rsaDecryptNum(c,keys){return modPow(c,keys.d,keys.n);}
+function rsaEncryptText(text,keys){
+ return[...String(text)].map(ch=>{const code=ch.charCodeAt(0);
+   if(code>=keys.n)throw new Error("字元「"+ch+"」編碼 "+code+" ≥ n="+keys.n+"，請選更大的質數");
+   return rsaEncryptNum(code,keys);});}
+function rsaDecryptText(codes,keys){
+ return codes.map(c=>String.fromCharCode(rsaDecryptNum(c,keys))).join("");}
+function dhDemo(p,g,a,b){
+ if(!isPrime(p))throw new Error("p 不是質數");
+ const A=modPow(g,a,p),B=modPow(g,b,p);
+ const sharedAlice=modPow(B,a,p),sharedBob=modPow(A,b,p);
+ return{p,g,a,b,A,B,sharedAlice,sharedBob,shared:sharedAlice,match:sharedAlice===sharedBob};
+}
+// --- simple hash (MurmurHash3-style mixing, educational only) ---
+function murmur32(str,seed){
+ let h=seed>>>0;
+ for(let i=0;i<str.length;i++){let k=str.charCodeAt(i);
+   k=Math.imul(k,0xcc9e2d51);k=(k<<15)|(k>>>17);k=Math.imul(k,0x1b873593);
+   h^=k;h=(h<<13)|(h>>>19);h=(Math.imul(h,5)+0xe6546b64)|0;}
+ h^=str.length;
+ h^=h>>>16;h=Math.imul(h,0x85ebca6b);h^=h>>>13;h=Math.imul(h,0xc2b2ae35);h^=h>>>16;
+ return h>>>0;
+}
+function simpleHash(str){let out="";
+ for(let i=0;i<8;i++)out+=murmur32(String(str),0x9747b28c+i*0x9e3779b9).toString(16).padStart(8,"0");
+ return out;}
+function avalanche(a,b){
+ const ha=simpleHash(a),hb=simpleHash(b);let diff=0;
+ for(let i=0;i<ha.length;i++){let x=parseInt(ha[i],16)^parseInt(hb[i],16);
+   while(x){diff+=x&1;x>>=1;}}
+ const total=ha.length*4;
+ return{hashA:ha,hashB:hb,bitsDiff:diff,totalBits:total,percent:diff/total*100};
+}
+async function sha256Hex(str){
+ if(!(window.crypto&&crypto.subtle&&crypto.subtle.digest))return null;
+ try{const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(str));
+  return[...new Uint8Array(buf)].map(v=>v.toString(16).padStart(2,"0")).join("");}
+ catch(e){return null;}
+}
+// ---- UI ----
+const $=id=>document.getElementById(id);
+function ctxOf(id){try{return $(id).getContext("2d");}catch(e){return null;}}
+function drawFreq(){
+ const cv=$("freqCv"),ctx=ctxOf("freqCv");if(!ctx)return;
+ const f=freqAnalysis($("cipherText").value);
+ const W=cv.width,H=cv.height,pad=36,ymax=Math.max(14,...f.percent)*1.1;
+ ctx.clearRect(0,0,W,H);
+ const bw=(W-pad*2)/26;
+ ctx.strokeStyle="#3d5484";ctx.beginPath();ctx.moveTo(pad,H-30);ctx.lineTo(W-pad,H-30);ctx.stroke();
+ for(let i=0;i<26;i++){
+   const x=pad+i*bw,hE=ENG_FREQ[i]/ymax*(H-60),hF=f.percent[i]/ymax*(H-60);
+   ctx.fillStyle="rgba(110,160,255,.75)";ctx.fillRect(x+2,H-30-hE,bw/2-2,hE);
+   ctx.fillStyle="#ffb020";ctx.fillRect(x+bw/2,H-30-hF,bw/2-2,hF);
+   ctx.fillStyle="#9aa8c2";ctx.font="13px system-ui";
+   ctx.fillText(String.fromCharCode(65+i),x+bw/2-4,H-12);
+ }
+ ctx.fillStyle="#ffb020";ctx.fillText("■ 輸入文字",pad,18);
+ ctx.fillStyle="rgba(110,160,255,.9)";ctx.fillText("■ 標準英文",pad+110,18);
+}
+function setCipherOut(t){$("cipherOut").textContent=t;drawFreq();}
+$("shift").addEventListener("input",()=>{$("shiftVal").textContent=$("shift").value;});
+$("cipherText").addEventListener("input",drawFreq);
+$("caesarEnc").addEventListener("click",()=>setCipherOut(caesar($("cipherText").value,+$("shift").value,false)));
+$("caesarDec").addEventListener("click",()=>setCipherOut(caesar($("cipherText").value,+$("shift").value,true)));
+$("vigEnc").addEventListener("click",()=>setCipherOut(vigenere($("cipherText").value,$("vigKey").value,false)));
+$("vigDec").addEventListener("click",()=>setCipherOut(vigenere($("cipherText").value,$("vigKey").value,true)));
+$("crack").addEventListener("click",()=>{
+ const r=crackCaesar($("cipherText").value);
+ setCipherOut(r.plain);
+ $("crackInfo").textContent=`🕵️ 猜測位移 = ${r.shift}（卡方統計量 ${r.score.toFixed(1)}，越小越像英文）。文字越長，破解越可靠；短句可能猜錯。`;
+});
+let curKeys=null,lastCipher=[];
+function genKeys(){
+ try{const eVal=$("rsaE").value.trim();
+   curKeys=rsaKeys(+$("rsaP").value,+$("rsaQ").value,eVal===""?null:+eVal);
+   $("rsaKeys").innerHTML=
+    `<div class="stat">n = p×q<br><b>${curKeys.n}</b></div>`+
+    `<div class="stat">φ(n) = (p−1)(q−1)<br><b>${curKeys.phi}</b></div>`+
+    `<div class="stat">公鑰 (e, n)<br><b>(${curKeys.e}, ${curKeys.n})</b></div>`+
+    `<div class="stat">私鑰 (d, n)<br><b>(${curKeys.d}, ${curKeys.n})</b></div>`;
+   $("rsaOut").textContent="金鑰已產生。注意：n="+curKeys.n+" 小到能被瞬間分解，僅供教學。";
+ }catch(err){curKeys=null;$("rsaOut").textContent="⚠️ "+err.message;}
+ return curKeys;
+}
+$("rsaGen").addEventListener("click",genKeys);
+$("rsaEnc").addEventListener("click",()=>{
+ if(!curKeys&&!genKeys())return;
+ try{lastCipher=rsaEncryptText($("rsaMsg").value,curKeys);
+   $("rsaOut").textContent="密文數字："+lastCipher.join(", ");
+ }catch(err){$("rsaOut").textContent="⚠️ "+err.message;}
+});
+$("rsaDec").addEventListener("click",()=>{
+ if(!curKeys&&!genKeys())return;
+ if(!lastCipher.length){$("rsaOut").textContent="⚠️ 請先加密一段訊息。";return;}
+ $("rsaOut").textContent="解密結果："+rsaDecryptText(lastCipher,curKeys);
+});
+async function runHash(){
+ const a=$("hashA").value,b=$("hashB").value,r=avalanche(a,b);
+ let txt=`簡易雜湊 A：${r.hashA}\n簡易雜湊 B：${r.hashB}`;
+ const[sa,sb]=await Promise.all([sha256Hex(a),sha256Hex(b)]);
+ if(sa&&sb)txt+=`\n\nSHA-256 A：${sa}\nSHA-256 B：${sb}`;
+ else txt+=`\n\n（此瀏覽器不支援 Web Crypto SHA-256，僅顯示教學簡易雜湊）`;
+ $("hashOut").textContent=txt;
+ $("hashStats").innerHTML=
+  `<div class="stat">不同位元<br><b>${r.bitsDiff} / ${r.totalBits}</b></div>`+
+  `<div class="stat">翻轉比例<br><b>${r.percent.toFixed(1)}%</b></div>`+
+  `<div class="stat">理想雪崩<br><b>≈ 50%</b></div>`;
+ return r;
+}
+$("hashRun").addEventListener("click",runHash);
+function runDH(){
+ try{const r=dhDemo(+$("dhP").value,+$("dhG").value,+$("dhA").value,+$("dhB").value);
+  $("dhOut").textContent=
+   `公開參數：p=${r.p}, g=${r.g}\n`+
+   `Alice 秘密 a=${r.a} → 公開 A = g^a mod p = ${r.A}\n`+
+   `Bob   秘密 b=${r.b} → 公開 B = g^b mod p = ${r.B}\n`+
+   `Alice 算 B^a mod p = ${r.sharedAlice}\nBob   算 A^b mod p = ${r.sharedBob}\n`+
+   (r.match?`✅ 雙方共同秘密 = ${r.shared}（竊聽者只看到 p, g, A, B）`:"❌ 不一致！");
+  return r;
+ }catch(err){$("dhOut").textContent="⚠️ "+err.message;return null;}
+}
+$("dhRun").addEventListener("click",runDH);
+drawFreq();genKeys();runHash();runDH();
+window.__app={caesar,vigenere,freqAnalysis,chiSquared,crackCaesar,ENG_FREQ,
+ isPrime,gcd,modPow,modInv,rsaKeys,rsaEncryptNum,rsaDecryptNum,rsaEncryptText,rsaDecryptText,
+ dhDemo,simpleHash,avalanche,murmur32,sha256Hex,
+ getState:()=>({keys:curKeys,lastCipher})};
+</script>
+</body>
+</html>
